@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traffic Light Emosi - Live Polling 🚦</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 24px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+        .light-btn { transition: all 0.3s ease; }
+        .light-btn:hover { transform: translateY(-5px) scale(1.05); }
+        .light-btn:active { transform: translateY(2px) scale(0.95); }
+        .green-glow { box-shadow: 0 0 20px rgba(34, 197, 94, 0.8); border-color: #22c55e !important; }
+        .yellow-glow { box-shadow: 0 0 20px rgba(234, 179, 8, 0.8); border-color: #eab308 !important; }
+        .red-glow { box-shadow: 0 0 20px rgba(239, 68, 68, 0.8); border-color: #ef4444 !important; }
+        .fade-in { animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4 md:p-8">
+
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="glass-card max-w-md w-full p-8 text-center">
+        <div class="loader mb-4"></div>
+        <p class="text-gray-600 font-semibold">Menyambung ke pangkalan data...</p>
+    </div>
+
+    <!-- Home Screen -->
+    <div id="home-screen" class="glass-card max-w-2xl w-full p-8 text-center hidden fade-in">
+        <div class="text-6xl mb-4">🚦</div>
+        <h1 class="text-3xl font-bold text-gray-800 mb-2">Traffic Light Emosi</h1>
+        <p class="text-gray-500 mb-8">Platform Undian Secara Langsung (Live Polling)</p>
+
+        <div class="grid md:grid-cols-2 gap-6">
+            <!-- Penceramah Option -->
+            <div class="bg-blue-50 p-6 rounded-2xl border-2 border-blue-200">
+                <h2 class="text-xl font-bold text-blue-800 mb-2">👨‍🏫 Penceramah</h2>
+                <p class="text-sm text-gray-600 mb-4">Bina bilik baru untuk pancar di projektor dan lihat undian peserta secara langsung.</p>
+                <button onclick="createRoom()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl transition shadow">
+                    Bina Bilik Baru
+                </button>
+            </div>
+
+            <!-- Peserta Option -->
+            <div class="bg-green-50 p-6 rounded-2xl border-2 border-green-200">
+                <h2 class="text-xl font-bold text-green-800 mb-2">📱 Peserta</h2>
+                <p class="text-sm text-gray-600 mb-4">Masukkan kod bilik yang diberikan oleh penceramah untuk mula mengundi.</p>
+                <input type="text" id="join-code" placeholder="Cth: 1A2B" class="w-full text-center text-2xl font-bold uppercase p-3 border-2 border-green-300 rounded-xl mb-3 focus:outline-none focus:border-green-500">
+                <button onclick="joinRoom()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl transition shadow">
+                    Sertai Bilik
+                </button>
+                <p id="join-error" class="text-red-500 text-sm mt-2 hidden">Kod bilik tidak sah atau tidak dijumpai.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Host Screen (Projector) -->
+    <div id="host-screen" class="glass-card max-w-4xl w-full p-6 md:p-10 hidden fade-in">
+        <div class="flex flex-col md:flex-row justify-between items-center mb-6 bg-gray-100 p-4 rounded-xl">
+            <div>
+                <p class="text-sm text-gray-500 font-bold uppercase">Sila layari laman web ini dan masukkan kod:</p>
+                <h2 class="text-4xl md:text-5xl font-black text-blue-700 tracking-widest" id="display-room-code">----</h2>
+            </div>
+            <div class="mt-4 md:mt-0 text-center bg-white px-6 py-2 rounded-lg shadow-sm">
+                <p class="text-sm text-gray-500 font-bold">Peserta Berhubung</p>
+                <p class="text-2xl font-bold text-green-600" id="host-participant-count">0</p>
+            </div>
+        </div>
+
+        <div class="mb-6">
+            <span id="host-progress" class="text-sm font-bold text-blue-500 uppercase tracking-wider">Situasi 1 / 10</span>
+        </div>
+
+        <h2 id="host-situation-text" class="text-2xl md:text-3xl font-bold text-gray-800 text-center leading-snug mb-10 min-h-[100px]">
+            <!-- Situation Text -->
+        </h2>
+
+        <!-- Live Results Chart -->
+        <div class="bg-white border-2 border-gray-100 p-6 rounded-2xl mb-8 shadow-sm">
+            <h3 class="text-center font-bold text-gray-600 mb-4">Keputusan Undian Langsung</h3>
+            
+            <div class="space-y-4">
+                <!-- Green Bar -->
+                <div class="flex items-center">
+                    <div class="w-20 text-center text-xl">🟢 <span id="count-green" class="font-bold block text-sm">0</span></div>
+                    <div class="flex-1 bg-gray-100 h-8 rounded-full overflow-hidden">
+                        <div id="bar-green" class="bg-green-500 h-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+                <!-- Yellow Bar -->
+                <div class="flex items-center">
+                    <div class="w-20 text-center text-xl">🟡 <span id="count-yellow" class="font-bold block text-sm">0</span></div>
+                    <div class="flex-1 bg-gray-100 h-8 rounded-full overflow-hidden">
+                        <div id="bar-yellow" class="bg-yellow-400 h-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+                <!-- Red Bar -->
+                <div class="flex items-center">
+                    <div class="w-20 text-center text-xl">🔴 <span id="count-red" class="font-bold block text-sm">0</span></div>
+                    <div class="flex-1 bg-gray-100 h-8 rounded-full overflow-hidden">
+                        <div id="bar-red" class="bg-red-500 h-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Discussion Prompt for Host -->
+        <div class="bg-blue-50 p-5 rounded-xl border-l-4 border-blue-500 mb-6">
+            <p class="font-bold text-blue-800 text-sm mb-1">💡 Panduan Penceramah:</p>
+            <p id="host-discussion-prompt" class="text-gray-700 italic"></p>
+        </div>
+
+        <div class="flex justify-between mt-8">
+            <button onclick="endSession()" class="text-gray-500 hover:text-red-500 font-bold transition">Tamatkan Sesi</button>
+            <button onclick="hostNextSituation()" id="btn-next-situation" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 px-8 rounded-full transition shadow-md flex items-center">
+                Situasi Seterusnya <span class="ml-2">➡️</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Participant Screen (Mobile) -->
+    <div id="participant-screen" class="glass-card max-w-md w-full p-6 text-center hidden fade-in">
+        <div class="flex justify-between items-center mb-6">
+            <span class="bg-gray-200 text-gray-700 px-3 py-1 rounded-full text-xs font-bold">Bilik: <span id="part-room-code" class="uppercase">--</span></span>
+            <span id="part-progress" class="text-xs font-bold text-gray-500 uppercase">Situasi 1/10</span>
+        </div>
+
+        <div class="min-h-[120px] flex items-center justify-center mb-6">
+            <h2 id="part-situation-text" class="text-xl font-bold text-gray-800 leading-snug">
+                Menunggu penceramah memulakan sesi...
+            </h2>
+        </div>
+
+        <p class="text-gray-500 mb-4 font-semibold text-sm" id="part-instruction">Sila undi warna emosi anda:</p>
+
+        <!-- Traffic Light Buttons -->
+        <div class="flex justify-center gap-4 mb-8" id="part-buttons">
+            <button onclick="submitVote('green')" class="light-btn w-20 h-20 rounded-full bg-gray-200 border-4 border-transparent flex items-center justify-center text-3xl focus:outline-none opacity-50 transition-all duration-300" id="btn-vote-green" disabled>🟢</button>
+            <button onclick="submitVote('yellow')" class="light-btn w-20 h-20 rounded-full bg-gray-200 border-4 border-transparent flex items-center justify-center text-3xl focus:outline-none opacity-50 transition-all duration-300" id="btn-vote-yellow" disabled>🟡</button>
+            <button onclick="submitVote('red')" class="light-btn w-20 h-20 rounded-full bg-gray-200 border-4 border-transparent flex items-center justify-center text-3xl focus:outline-none opacity-50 transition-all duration-300" id="btn-vote-red" disabled>🔴</button>
+        </div>
+
+        <div id="part-wait-msg" class="hidden text-sm text-blue-600 font-semibold bg-blue-50 p-3 rounded-lg animate-pulse">
+            Undian direkodkan. Menunggu penceramah membincangkan hasil...
+        </div>
+    </div>
+
+    <!-- Firebase Configuration & Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Situations Data
+        const situations = [
+            { text: "Pesakit HIV yang anda follow-up sudah 3 kali tidak hadir temujanji tanpa maklum.", discuss: "Tanya peserta yang pilih merah/kuning: 'Apakah cabaran terbesar bila pesakit culas rawatan?'" },
+            { text: "Pesakit datang dalam keadaan marah dan menyalahkan sistem kesihatan atas keadaan dirinya.", discuss: "Tanya peserta: 'Siapa yang pilih hijau? Boleh kongsi teknik anda kekal tenang bila dimarahi?'" },
+            { text: "Anda baru sahaja habis handle kes berat, tetapi terus diberi kes baru tanpa sempat rehat.", discuss: "Bincangkan: 'Bagi yang pilih merah, rasa-rasanya apa 'micro-break' (rehat 5 min) yang realistik kita boleh buat?'" },
+            { text: "Ahli keluarga pesakit tidak memahami keadaan pesakit dan menyalahkan anda sebagai petugas.", discuss: "Tanya: 'Bagaimana anda halang emosi negatif keluarga dari melekat pada diri anda bila balik rumah?'" },
+            { text: "Pesakit menangis dan meluahkan rasa putus asa, tetapi masa anda terhad kerana ramai lagi menunggu.", discuss: "Bincangkan: 'Susah kan nak potong cakap pesakit yang tengah sedih? Siapa ada ayat yang sopan untuk tamatkan sesi?'" },
+            { text: "Anda diminta bekerja lebih masa secara mengejut kerana kekurangan staf.", discuss: "Tanya: 'Perasaan kecewa terpaksa batal plan peribadi memang biasa. Bagaimana anda 'pujuk' hati bila terpaksa OT?'" },
+            { text: "Pesakit menunjukkan perkembangan baik dan berterima kasih kepada anda atas sokongan yang diberikan.", discuss: "Raikan peserta! 'Sesiapa pilih kuning atau merah di sini? Adakah penghargaan ini cukup untuk recharge penat anda?'" },
+            { text: "Rakan sekerja anda juga kelihatan tertekan, tetapi masing-masing terlalu sibuk untuk saling menyokong.", discuss: "Bincangkan: 'Apa satu sokongan kecil (tepuk bahu, belanja air) yang kita boleh buat tanpa rasa terbeban?'" },
+            { text: "Anda membawa pulang beban emosi kerja hingga mengganggu tidur pada waktu malam.", discuss: "Tanya yang pilih merah: 'Bila anda sedar kerja mula ganggu tidur, apa langkah pertama yang anda patut buat?'" },
+            { text: "Anda berasa usaha anda tidak dihargai walaupun telah bekerja bersungguh-sungguh membantu pesakit.", discuss: "Penutup: 'Validasi terbaik selalunya datang dari diri sendiri. Macam mana kita nak hargai diri kita hari ini?'" }
+        ];
+
+        // Firebase Setup Environment Check
+        let firebaseConfig;
+        let appId = 'default-app-id';
+        try {
+            if (typeof __firebase_config !== 'undefined') {
+                firebaseConfig = JSON.parse(__firebase_config);
+            } else {
+                // Fallback for demonstration if run outside of intended environment
+                throw new Error("Sila jalankan aplikasi ini di dalam platform yang menyokong konfigurasi pangkalan data.");
+            }
+            if (typeof __app_id !== 'undefined') appId = __app_id;
+        } catch (e) {
+            console.warn(e.message);
+            document.getElementById('loading-screen').innerHTML = `<p class="text-red-500 p-4">${e.message}</p>`;
+        }
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // Global State
+        let currentUser = null;
+        let currentRole = null; // 'host' or 'participant'
+        let currentRoomCode = null;
+        let unsubscribeRoom = null;
+        let localSituationIndex = -1;
+
+        // UI Elements
+        const screens = {
+            loading: document.getElementById('loading-screen'),
+            home: document.getElementById('home-screen'),
+            host: document.getElementById('host-screen'),
+            participant: document.getElementById('participant-screen')
+        };
+
+        // Initialize Authentication First (RULE 3)
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Auth Error:", error);
+                screens.loading.innerHTML = '<p class="text-red-500">Ralat sistem sambungan.</p>';
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                screens.loading.classList.add('hidden');
+                screens.home.classList.remove('hidden');
+            }
+        });
+
+        initAuth();
+
+        // Helper: Generate Random 4-character code
+        function generateRoomCode() {
+            return Math.random().toString(36).substring(2, 6).toUpperCase();
+        }
+
+        // --- HOST LOGIC ---
+        window.createRoom = async () => {
+            if (!currentUser) return;
+            const code = generateRoomCode();
+            currentRoomCode = code;
+            currentRole = 'host';
+
+            // Document path adhering strictly to RULE 1
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            
+            try {
+                await setDoc(roomRef, {
+                    hostId: currentUser.uid,
+                    isActive: true,
+                    currentSituation: 0,
+                    participants: [],
+                    votes: {} // structure: { "0": {"uid1": "green"}, "1": {"uid2": "red"} }
+                });
+
+                showScreen('host');
+                document.getElementById('display-room-code').innerText = code;
+                updateHostUI(0, {}); 
+                listenToRoom(code);
+            } catch (error) {
+                console.error("Ralat bina bilik:", error);
+                alert("Gagal membina bilik. Sila cuba lagi.");
+            }
+        };
+
+        window.hostNextSituation = async () => {
+            if (!currentUser || currentRole !== 'host') return;
+            if (localSituationIndex >= situations.length - 1) {
+                alert("Ini adalah situasi terakhir. Anda boleh menamatkan sesi.");
+                return;
+            }
+
+            const nextIndex = localSituationIndex + 1;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            
+            try {
+                await updateDoc(roomRef, {
+                    currentSituation: nextIndex
+                });
+            } catch (error) {
+                console.error("Ralat tukar situasi:", error);
+            }
+        };
+
+        window.endSession = async () => {
+            if (confirm("Adakah anda pasti mahu menamatkan sesi ini? Peserta akan ditendang keluar.")) {
+                if (currentRoomCode) {
+                    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                    try {
+                        // Padam data bilik supaya semua peserta terkeluar secara automatik
+                        await deleteDoc(roomRef); 
+                    } catch (error) {
+                        console.error("Ralat memadam bilik:", error);
+                    }
+                }
+                if(unsubscribeRoom) unsubscribeRoom();
+                location.reload();
+            }
+        };
+
+        function updateHostUI(situationIndex, votesMap) {
+            localSituationIndex = situationIndex;
+            
+            // Update Text
+            document.getElementById('host-progress').innerText = `Situasi ${situationIndex + 1} / ${situations.length}`;
+            document.getElementById('host-situation-text').innerText = situations[situationIndex].text;
+            document.getElementById('host-discussion-prompt').innerText = situations[situationIndex].discuss;
+
+            // Update Next Button logic
+            const nextBtn = document.getElementById('btn-next-situation');
+            if (situationIndex >= situations.length - 1) {
+                nextBtn.innerText = "Sesi Tamat 🏁";
+                nextBtn.classList.replace('bg-gray-800', 'bg-green-600');
+            } else {
+                nextBtn.innerHTML = `Situasi Seterusnya <span class="ml-2">➡️</span>`;
+                nextBtn.classList.replace('bg-green-600', 'bg-gray-800');
+            }
+
+            // Calculate Votes
+            const currentVotes = votesMap[situationIndex.toString()] || {};
+            let countG = 0, countY = 0, countR = 0;
+            const voters = Object.keys(currentVotes);
+            
+            voters.forEach(uid => {
+                const color = currentVotes[uid];
+                if(color === 'green') countG++;
+                else if(color === 'yellow') countY++;
+                else if(color === 'red') countR++;
+            });
+
+            const totalVotes = voters.length;
+            document.getElementById('host-participant-count').innerText = totalVotes; // Approximate active based on current votes
+
+            // Update Bars
+            document.getElementById('count-green').innerText = countG;
+            document.getElementById('count-yellow').innerText = countY;
+            document.getElementById('count-red').innerText = countR;
+
+            document.getElementById('bar-green').style.width = totalVotes === 0 ? '0%' : `${(countG/totalVotes)*100}%`;
+            document.getElementById('bar-yellow').style.width = totalVotes === 0 ? '0%' : `${(countY/totalVotes)*100}%`;
+            document.getElementById('bar-red').style.width = totalVotes === 0 ? '0%' : `${(countR/totalVotes)*100}%`;
+        }
+
+
+        // --- PARTICIPANT LOGIC ---
+        window.joinRoom = async () => {
+            if (!currentUser) return;
+            const codeInput = document.getElementById('join-code').value.trim().toUpperCase();
+            if (codeInput.length === 0) return;
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', codeInput);
+            
+            try {
+                const docSnap = await getDoc(roomRef);
+                if (docSnap.exists() && docSnap.data().isActive) {
+                    currentRoomCode = codeInput;
+                    currentRole = 'participant';
+                    document.getElementById('join-error').classList.add('hidden');
+                    document.getElementById('part-room-code').innerText = codeInput;
+                    showScreen('participant');
+                    listenToRoom(codeInput);
+                } else {
+                    document.getElementById('join-error').classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error("Ralat sertai:", error);
+                document.getElementById('join-error').innerText = "Ralat sistem. Cuba lagi.";
+                document.getElementById('join-error').classList.remove('hidden');
+            }
+        };
+
+        window.submitVote = async (color) => {
+            if (!currentUser || currentRole !== 'participant' || localSituationIndex < 0) return;
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            
+            // Highlight selected UI immediately for UX
+            highlightParticipantButton(color);
+            document.getElementById('part-wait-msg').classList.remove('hidden');
+            
+            try {
+                // Rule 2 & 1 applied: Update a specific nested field to avoid overwriting other users
+                await updateDoc(roomRef, {
+                    [`votes.${localSituationIndex}.${currentUser.uid}`]: color
+                });
+            } catch (error) {
+                console.error("Gagal menghantar undian:", error);
+                alert("Gagal menghantar undian. Rangkaian anda mungkin bermasalah.");
+            }
+        };
+
+        function updateParticipantUI(situationIndex, votesMap) {
+            // Detect if situation changed
+            if (localSituationIndex !== situationIndex) {
+                localSituationIndex = situationIndex;
+                
+                // Reset UI for new situation
+                document.getElementById('part-progress').innerText = `Situasi ${situationIndex + 1}/10`;
+                document.getElementById('part-situation-text').innerText = situations[situationIndex].text;
+                document.getElementById('part-wait-msg').classList.add('hidden');
+                
+                // Enable buttons
+                const btnIds = ['btn-vote-green', 'btn-vote-yellow', 'btn-vote-red'];
+                const bgColors = ['bg-green-500', 'bg-yellow-400', 'bg-red-500'];
+                
+                btnIds.forEach((id, idx) => {
+                    const el = document.getElementById(id);
+                    el.disabled = false;
+                    el.classList.remove('opacity-50', 'bg-gray-200', 'border-white', 'green-glow', 'yellow-glow', 'red-glow');
+                    el.classList.add('opacity-100', bgColors[idx], 'border-white', 'hover:scale-105');
+                });
+            } else {
+                // Check if user already voted in current situation to restore state upon refresh/reconnect
+                const currentVotes = votesMap[situationIndex.toString()] || {};
+                const myVote = currentVotes[currentUser.uid];
+                if (myVote) {
+                    highlightParticipantButton(myVote);
+                    document.getElementById('part-wait-msg').classList.remove('hidden');
+                }
+            }
+        }
+
+        function highlightParticipantButton(selectedColor) {
+            const btns = {
+                'green': { id: 'btn-vote-green', glow: 'green-glow' },
+                'yellow': { id: 'btn-vote-yellow', glow: 'yellow-glow' },
+                'red': { id: 'btn-vote-red', glow: 'red-glow' }
+            };
+
+            Object.keys(btns).forEach(color => {
+                const el = document.getElementById(btns[color].id);
+                if (color === selectedColor) {
+                    el.classList.add(btns[color].glow, 'scale-110');
+                    el.classList.remove('opacity-50');
+                } else {
+                    el.classList.remove(btns[color].glow, 'scale-110');
+                    el.classList.add('opacity-50');
+                }
+            });
+        }
+
+        // --- COMMON LOGIC ---
+        function listenToRoom(code) {
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            
+            unsubscribeRoom = onSnapshot(roomRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (currentRole === 'host') {
+                        updateHostUI(data.currentSituation, data.votes || {});
+                    } else if (currentRole === 'participant') {
+                        updateParticipantUI(data.currentSituation, data.votes || {});
+                    }
+                } else {
+                    alert("Bilik ini telah ditutup oleh penceramah.");
+                    location.reload();
+                }
+            }, (error) => {
+                console.error("Snapshot error:", error);
+            });
+        }
+
+        function showScreen(screenName) {
+            Object.keys(screens).forEach(k => screens[k].classList.add('hidden'));
+            screens[screenName].classList.remove('hidden');
+        }
+
+        // Enter key listener for Join Room input
+        document.getElementById('join-code').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                joinRoom();
+            }
+        });
+    </script>
+</body>
+</html>
